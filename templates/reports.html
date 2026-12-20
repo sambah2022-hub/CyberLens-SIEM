@@ -1,0 +1,708 @@
+{% extends "base.html" %}
+
+{% block title %}
+CyberLens SIEM — Security Reports
+{% endblock %}
+
+{% block page_title %}
+Security Reports
+{% endblock %}
+
+{% block page_subtitle %}
+Security intelligence, threat analytics and reporting
+{% endblock %}
+
+
+{% block content %}
+
+<!-- REPORT STATISTICS -->
+
+<div class="stats-grid">
+
+    {% for label, value, icon, color, description in [
+
+        (
+            "TOTAL EVENTS",
+            report.total_events,
+            "bi-activity",
+            "blue",
+            "Recorded security events"
+        ),
+
+        (
+            "SECURITY ALERTS",
+            report.total_alerts,
+            "bi-shield-exclamation",
+            "red",
+            "Detected security threats"
+        ),
+
+        (
+            "HIGH RISK EVENTS",
+            report.high_risk_events,
+            "bi-exclamation-octagon",
+            "orange",
+            "Events requiring attention"
+        ),
+
+        (
+            "RESOLUTION RATE",
+            report.resolution_rate|string + "%",
+            "bi-check-circle",
+            "green",
+            "Alerts marked resolved"
+        )
+
+    ] %}
+
+    <div class="stat-card">
+
+        <div class="stat-top">
+
+            <div class="stat-icon {{ color }}">
+                <i class="bi {{ icon }}"></i>
+            </div>
+
+            <span class="stat-label">
+                {{ label }}
+            </span>
+
+        </div>
+
+        <div class="stat-value">
+            {{ value }}
+        </div>
+
+        <div class="stat-bottom">
+            {{ description }}
+        </div>
+
+    </div>
+
+    {% endfor %}
+
+</div>
+
+
+<!-- REPORT CONTROLS -->
+
+<div class="panel mb-4">
+
+    <div class="panel-header">
+
+        <div>
+            <h3>Generate Security Report</h3>
+            <p>Select a reporting period and export security intelligence</p>
+        </div>
+
+        <i class="bi bi-file-earmark-bar-graph fs-3 text-primary"></i>
+
+    </div>
+
+    <div class="p-4">
+
+        <form method="GET"
+              action="{{ url_for('reports.reports_page') }}">
+
+            <div class="row g-3 align-items-end">
+
+                <div class="col-md-4">
+
+                    <label class="form-label">
+                        Start Date
+                    </label>
+
+                    <input
+                        type="date"
+                        name="start_date"
+                        class="form-control bg-dark text-light border-secondary"
+                        value="{{ request.args.get('start_date', '') }}"
+                    >
+
+                </div>
+
+                <div class="col-md-4">
+
+                    <label class="form-label">
+                        End Date
+                    </label>
+
+                    <input
+                        type="date"
+                        name="end_date"
+                        class="form-control bg-dark text-light border-secondary"
+                        value="{{ request.args.get('end_date', '') }}"
+                    >
+
+                </div>
+
+                <div class="col-md-4 d-flex gap-2">
+
+                    <button class="btn btn-primary flex-fill">
+                        Apply Filter
+                    </button>
+
+                    <a
+                        href="{{ url_for('reports.reports_page') }}"
+                        class="btn btn-outline-secondary"
+                    >
+                        Reset
+                    </a>
+
+                </div>
+
+            </div>
+
+        </form>
+
+        <hr class="border-secondary">
+
+        <div class="d-flex flex-wrap gap-3">
+
+            <a
+                href="{{ url_for(
+                    'reports.download_pdf',
+                    start_date=request.args.get('start_date', ''),
+                    end_date=request.args.get('end_date', '')
+                ) }}"
+                class="btn btn-danger"
+            >
+                <i class="bi bi-file-earmark-pdf me-2"></i>
+                Download PDF Report
+            </a>
+
+            <a
+                href="{{ url_for(
+                    'reports.download_csv',
+                    start_date=request.args.get('start_date', ''),
+                    end_date=request.args.get('end_date', '')
+                ) }}"
+                class="btn btn-outline-success"
+            >
+                <i class="bi bi-download me-2"></i>
+                Export CSV
+            </a>
+
+        </div>
+
+    </div>
+
+</div>
+
+
+<!-- ANALYTICS CHARTS -->
+
+<div class="row g-4 mb-4">
+
+    {% for title, description, chart_id in [
+
+        (
+            "Threat Categories",
+            "Distribution of detected security threats",
+            "threatChart"
+        ),
+
+        (
+            "Alert Severity",
+            "Classification of generated alerts",
+            "severityChart"
+        ),
+
+        (
+            "Investigation Status",
+            "Current alert investigation progress",
+            "statusChart"
+        ),
+
+        (
+            "Authentication Analysis",
+            "Successful and failed password logins",
+            "authChart"
+        )
+
+    ] %}
+
+    <div class="col-lg-6">
+
+        <div class="panel h-100">
+
+            <div class="panel-header">
+
+                <div>
+                    <h3>{{ title }}</h3>
+                    <p>{{ description }}</p>
+                </div>
+
+            </div>
+
+            <div class="p-4"
+                 style="height: 300px;">
+
+                <canvas id="{{ chart_id }}"></canvas>
+
+            </div>
+
+        </div>
+
+    </div>
+
+    {% endfor %}
+
+</div>
+
+
+<!-- HISTORICAL ACTIVITY -->
+
+<div class="panel mb-4">
+
+    <div class="panel-header">
+
+        <div>
+            <h3>Historical Security Activity</h3>
+            <p>Recorded security events over time</p>
+        </div>
+
+    </div>
+
+    <div class="p-4"
+         style="height: 320px;">
+
+        <canvas id="activityChart"></canvas>
+
+    </div>
+
+</div>
+
+
+<!-- TOP SUSPICIOUS IP ADDRESSES -->
+
+<div class="panel mb-4">
+
+    <div class="panel-header">
+
+        <div>
+            <h3>Top Alert-Associated IP Addresses</h3>
+            <p>Source addresses ranked by generated alerts</p>
+        </div>
+
+    </div>
+
+    <div class="table-responsive">
+
+        <table class="table table-dark table-hover mb-0">
+
+            <thead>
+
+                <tr>
+                    <th>Rank</th>
+                    <th>Source IP</th>
+                    <th>Security Alerts</th>
+                    <th>Maximum Risk Score</th>
+                </tr>
+
+            </thead>
+
+            <tbody>
+
+                {% for item in report.top_ips %}
+
+                <tr>
+
+                    <td>{{ loop.index }}</td>
+
+                    <td>{{ item.ip }}</td>
+
+                    <td>{{ item.alerts }}</td>
+
+                    <td>
+
+                        <span class="badge
+                            {% if item.risk >= 80 %}
+                                bg-danger
+                            {% elif item.risk >= 60 %}
+                                bg-warning text-dark
+                            {% else %}
+                                bg-secondary
+                            {% endif %}
+                        ">
+
+                            {{ item.risk }}
+
+                        </span>
+
+                    </td>
+
+                </tr>
+
+                {% else %}
+
+                <tr>
+
+                    <td colspan="4"
+                        class="text-center p-4">
+
+                        No matching IP records.
+
+                    </td>
+
+                </tr>
+
+                {% endfor %}
+
+            </tbody>
+
+        </table>
+
+    </div>
+
+</div>
+
+
+<!-- LOG ANALYSIS HISTORY -->
+
+<div class="panel">
+
+    <div class="panel-header">
+
+        <div>
+            <h3>Log Analysis History</h3>
+            <p>Latest 20 log analysis operations in the reporting period</p>
+        </div>
+
+    </div>
+
+    <div class="table-responsive">
+
+        <table class="table table-dark table-hover mb-0">
+
+            <thead>
+
+                <tr>
+                    <th>ID</th>
+                    <th>Filename</th>
+                    <th>Source</th>
+                    <th>Events</th>
+                    <th>Alerts</th>
+                    <th>Analysis Date (UTC)</th>
+                    <th>Status</th>
+                </tr>
+
+            </thead>
+
+            <tbody>
+
+                {% for run in report.analysis_history %}
+
+                <tr>
+
+                    <td>#{{ run.id }}</td>
+
+                    <td>{{ run.filename }}</td>
+
+                    <td>{{ run.source_type }}</td>
+
+                    <td>{{ run.total_events }}</td>
+
+                    <td>{{ run.alerts_generated }}</td>
+
+                    <td>
+
+                        {{ run.started_at.strftime(
+                            "%d %b %Y %H:%M"
+                        ) }}
+
+                    </td>
+
+                    <td>
+
+                        <span class="badge
+                            {% if run.status == 'COMPLETED' %}
+                                bg-success
+                            {% elif run.status == 'FAILED' %}
+                                bg-danger
+                            {% else %}
+                                bg-primary
+                            {% endif %}
+                        ">
+
+                            {{ run.status }}
+
+                        </span>
+
+                    </td>
+
+                </tr>
+
+                {% else %}
+
+                <tr>
+
+                    <td colspan="7"
+                        class="text-center p-4">
+
+                        No analysis history available.
+
+                    </td>
+
+                </tr>
+
+                {% endfor %}
+
+            </tbody>
+
+        </table>
+
+    </div>
+
+</div>
+
+{% endblock %}
+
+
+{% block scripts %}
+
+<script>
+
+document.addEventListener("DOMContentLoaded", function () {
+
+    if (typeof Chart === "undefined") {
+
+        console.error("Chart.js could not be loaded.");
+
+        return;
+
+    }
+
+    const threats =
+        {{ report.threat_distribution | tojson }};
+
+    const severity =
+        {{ report.severity_distribution | tojson }};
+
+    const statuses =
+        {{ report.status_distribution | tojson }};
+
+    const authentication =
+        {{ report.authentication | tojson }};
+
+    const activity =
+        {{ report.activity | tojson }};
+
+
+    Chart.defaults.color = "#94a3b8";
+
+
+    function createChart(id, type, data, palette) {
+
+        const canvas = document.getElementById(id);
+
+        if (!canvas) return;
+
+        const isBar = type === "bar";
+
+        new Chart(canvas, {
+
+            type: type,
+
+            data: {
+
+                labels: Object.keys(data),
+
+                datasets: [{
+
+                    label: "Count",
+
+                    data: Object.values(data),
+
+                    backgroundColor: palette,
+
+                    borderWidth: 0,
+
+                    borderRadius: isBar ? 5 : 0,
+
+                    hoverOffset: 5
+
+                }]
+
+            },
+
+            options: {
+
+                responsive: true,
+
+                maintainAspectRatio: false,
+
+                plugins: {
+
+                    legend: {
+
+                        display: !isBar,
+
+                        position: "bottom"
+
+                    }
+
+                },
+
+                scales: isBar ? {
+
+                    y: {
+
+                        beginAtZero: true,
+
+                        ticks: {
+                            precision: 0
+                        },
+
+                        grid: {
+                            color: "rgba(148,163,184,0.08)"
+                        }
+
+                    },
+
+                    x: {
+
+                        grid: {
+                            display: false
+                        }
+
+                    }
+
+                } : {}
+
+            }
+
+        });
+
+    }
+
+
+    createChart(
+        "threatChart",
+        "bar",
+        threats,
+        "#3b82f6"
+    );
+
+
+    const severityColors = {
+
+        CRITICAL: "#ef4444",
+        HIGH: "#f97316",
+        MEDIUM: "#eab308",
+        LOW: "#22c55e"
+
+    };
+
+
+    createChart(
+        "severityChart",
+        "doughnut",
+        severity,
+        Object.keys(severity).map(
+            key => severityColors[key]
+        )
+    );
+
+
+    const statusColors = {
+
+        OPEN: "#ef4444",
+        INVESTIGATING: "#3b82f6",
+        RESOLVED: "#22c55e",
+        FALSE_POSITIVE: "#64748b"
+
+    };
+
+
+    createChart(
+        "statusChart",
+        "doughnut",
+        statuses,
+        Object.keys(statuses).map(
+            key => statusColors[key]
+        )
+    );
+
+
+    createChart(
+        "authChart",
+        "bar",
+        authentication,
+        Object.keys(authentication).map(
+            key => key === "Successful"
+                ? "#22c55e"
+                : "#ef4444"
+        )
+    );
+
+
+    const activityDates = Object.keys(activity).sort();
+
+    new Chart(
+        document.getElementById("activityChart"),
+        {
+
+            type: "line",
+
+            data: {
+
+                labels: activityDates,
+
+                datasets: [{
+
+                    label: "Security Events",
+
+                    data: activityDates.map(
+                        date => activity[date]
+                    ),
+
+                    borderColor: "#3b82f6",
+
+                    backgroundColor:
+                        "rgba(59,130,246,0.12)",
+
+                    fill: true,
+
+                    tension: 0.3,
+
+                    pointRadius: 4
+
+                }]
+
+            },
+
+            options: {
+
+                responsive: true,
+
+                maintainAspectRatio: false,
+
+                scales: {
+
+                    y: {
+
+                        beginAtZero: true,
+
+                        ticks: {
+                            precision: 0
+                        },
+
+                        grid: {
+                            color: "rgba(148,163,184,0.08)"
+                        }
+
+                    }
+
+                }
+
+            }
+
+        }
+    );
+
+});
+
+</script>
+
+{% endblock %}

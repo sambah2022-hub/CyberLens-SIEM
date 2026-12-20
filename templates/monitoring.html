@@ -1,0 +1,1422 @@
+{% extends "base.html" %}
+
+{% block title %}
+Live Monitoring | CyberLens SIEM
+{% endblock %}
+
+{% block page_title %}
+Live Security Monitoring
+{% endblock %}
+
+{% block page_subtitle %}
+Continuous security event collection and automated threat detection
+{% endblock %}
+
+
+{% block content %}
+
+<style>
+
+    .monitor-card {
+        background: #111827;
+        border: 1px solid #263449;
+        border-radius: 12px;
+        padding: 22px;
+        height: 100%;
+    }
+
+    .monitor-heading {
+        color: #e2e8f0;
+        font-size: 16px;
+        font-weight: 600;
+        margin-bottom: 20px;
+    }
+
+    .monitor-input {
+        background: #0f172a !important;
+        color: #e2e8f0 !important;
+        border: 1px solid #334155 !important;
+    }
+
+    .monitor-label {
+        color: #cbd5e1;
+        font-size: 13px;
+        margin-bottom: 8px;
+    }
+
+    .monitor-description {
+        color: #94a3b8;
+        font-size: 12px;
+    }
+
+    .monitor-status {
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+        padding: 8px 14px;
+        border-radius: 20px;
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+    .status-running {
+        background: rgba(34,197,94,.15);
+        color: #4ade80;
+    }
+
+    .status-stopped {
+        background: rgba(148,163,184,.15);
+        color: #cbd5e1;
+    }
+
+    .status-error {
+        background: rgba(239,68,68,.15);
+        color: #f87171;
+    }
+
+    .status-stopping {
+        background: rgba(245,158,11,.15);
+        color: #fbbf24;
+    }
+
+    .status-dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: currentColor;
+    }
+
+    .status-running .status-dot {
+        animation: pulse-monitor 1.5s infinite;
+    }
+
+    @keyframes pulse-monitor {
+
+        0%, 100% {
+            opacity: 1;
+        }
+
+        50% {
+            opacity: .3;
+        }
+
+    }
+
+    .monitor-row {
+        display: flex;
+        justify-content: space-between;
+        gap: 15px;
+        padding: 14px 0;
+        border-bottom: 1px solid #263449;
+        color: #cbd5e1;
+        overflow-wrap: anywhere;
+    }
+
+    .monitor-console {
+        background: #080f1c;
+        color: #94a3b8;
+        font-family: monospace;
+        font-size: 12px;
+        border: 1px solid #263449;
+        border-radius: 8px;
+        padding: 15px;
+        min-height: 220px;
+        max-height: 350px;
+        overflow-y: auto;
+        overflow-wrap: anywhere;
+    }
+
+    .console-entry {
+        margin-bottom: 9px;
+    }
+
+    .console-success {
+        color: #4ade80;
+    }
+
+    .console-error {
+        color: #f87171;
+    }
+
+    .console-info {
+        color: #60a5fa;
+    }
+
+    .pipeline-step {
+        background: #0f172a;
+        border: 1px solid #334155;
+        border-radius: 8px;
+        padding: 18px;
+        text-align: center;
+        height: 100%;
+    }
+
+    .pipeline-step i {
+        font-size: 25px;
+        color: #60a5fa;
+    }
+
+    .pipeline-step p {
+        color: #cbd5e1;
+        margin-top: 10px;
+        margin-bottom: 0;
+        font-size: 13px;
+    }
+
+</style>
+
+
+<!-- Monitoring header -->
+
+<div class="monitor-card mb-4">
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+
+        <div>
+
+            <h4 class="mb-2">
+
+                <i class="bi bi-broadcast me-2 text-primary"></i>
+
+                Security Monitoring Centre
+
+            </h4>
+
+            <p class="monitor-description mb-0">
+
+                Manage continuous security log collection and
+                automated threat detection.
+
+            </p>
+
+        </div>
+
+        <div id="monitorStatus"
+             class="monitor-status status-stopped">
+
+            <span class="status-dot"></span>
+
+            <span id="monitorStatusText">CONNECTING</span>
+
+        </div>
+
+    </div>
+
+</div>
+
+
+<!-- Notifications -->
+
+<div id="monitorNotification"
+     class="alert d-none">
+
+</div>
+
+
+<!-- Monitoring statistics -->
+
+<div class="stats-grid">
+
+    {% for label, field, icon, color, description in [
+
+        (
+            'Events Collected',
+            'events_collected',
+            'bi-activity',
+            'blue',
+            'Current monitoring session'
+        ),
+
+        (
+            'Alerts Generated',
+            'alerts_generated',
+            'bi-shield-exclamation',
+            'red',
+            'Automatically detected threats'
+        ),
+
+        (
+            'Batches Processed',
+            'batches_processed',
+            'bi-database-check',
+            'green',
+            'Successfully processed batches'
+        ),
+
+        (
+            'Duplicates Prevented',
+            'duplicate_batches',
+            'bi-shield-check',
+            'orange',
+            'Identical monitoring batch retries'
+        )
+
+    ] %}
+
+    <div class="stat-card">
+
+        <div class="stat-top">
+
+            <div class="stat-icon {{ color }}">
+
+                <i class="bi {{ icon }}"></i>
+
+            </div>
+
+        </div>
+
+        <div class="stat-label">{{ label }}</div>
+
+        <div class="stat-value" id="{{ field }}">0</div>
+
+        <div class="stat-bottom">{{ description }}</div>
+
+    </div>
+
+    {% endfor %}
+
+</div>
+
+
+<!-- Monitoring configuration and status -->
+
+<div class="row g-4 mt-1">
+
+    <div class="col-lg-6">
+
+        <div class="monitor-card">
+
+            <div class="monitor-heading">
+
+                <i class="bi bi-sliders me-2"></i>
+
+                Monitoring Configuration
+
+            </div>
+
+            <div class="mb-4">
+
+                <label for="monitorSource"
+                       class="monitor-label">
+
+                    Security Log Source
+
+                </label>
+
+                <div class="input-group">
+
+                    <select id="monitorSource"
+                            class="form-select monitor-input">
+
+                        <option value="">
+
+                            Loading available sources...
+
+                        </option>
+
+                    </select>
+
+                    <button id="refreshSourcesButton"
+                            type="button"
+                            class="btn btn-outline-secondary">
+
+                        <i class="bi bi-arrow-clockwise"></i>
+
+                    </button>
+
+                </div>
+
+                <p id="sourceInformation"
+                   class="monitor-description mt-2">
+
+                    Select a log file from the CyberLens logs directory.
+
+                </p>
+
+            </div>
+
+
+            <div class="mb-4">
+
+                <label for="pollInterval"
+                       class="monitor-label">
+
+                    Polling Interval
+
+                </label>
+
+                <select id="pollInterval"
+                        class="form-select monitor-input">
+
+                    <option value="1">1 Second</option>
+
+                    <option value="2" selected>2 Seconds</option>
+
+                    <option value="5">5 Seconds</option>
+
+                    <option value="10">10 Seconds</option>
+
+                    <option value="30">30 Seconds</option>
+
+                    <option value="60">60 Seconds</option>
+
+                </select>
+
+                <p class="monitor-description mt-2">
+
+                    Determines how frequently CyberLens checks
+                    for newly appended security events.
+
+                </p>
+
+            </div>
+
+
+            <div class="mb-4">
+
+                <label for="collectionMode"
+                       class="monitor-label">
+
+                    Initial Collection Mode
+
+                </label>
+
+                <select id="collectionMode"
+                        class="form-select monitor-input">
+
+                    <option value="new">
+
+                        Collect New Events Only
+
+                    </option>
+
+                    <option value="all">
+
+                        Collect Existing and New Events
+
+                    </option>
+
+                </select>
+
+                <p class="monitor-description mt-2">
+
+                    Existing checkpoints take priority over
+                    the initial collection mode.
+
+                </p>
+
+            </div>
+
+
+            <div class="d-flex flex-wrap gap-3">
+
+                <button id="startMonitoringButton"
+                        class="btn btn-success"
+                        type="button"
+                        disabled>
+
+                    <i class="bi bi-play-circle me-2"></i>
+
+                    Start Monitoring
+
+                </button>
+
+                <button id="stopMonitoringButton"
+                        class="btn btn-outline-danger"
+                        type="button"
+                        disabled>
+
+                    <i class="bi bi-stop-circle me-2"></i>
+
+                    Stop Monitoring
+
+                </button>
+
+            </div>
+
+        </div>
+
+    </div>
+
+
+    <!-- Service status -->
+
+    <div class="col-lg-6">
+
+        <div class="monitor-card">
+
+            <div class="monitor-heading">
+
+                <i class="bi bi-hdd-network me-2"></i>
+
+                Monitoring Service Information
+
+            </div>
+
+            {% for label, field in [
+
+                ('Service Status', 'serviceStatus'),
+
+                ('Active Source', 'activeSource'),
+
+                ('Polling Interval', 'activeInterval'),
+
+                ('Session Started', 'sessionStarted'),
+
+                ('Last Activity', 'lastActivity'),
+
+                ('Last Error', 'lastError'),
+
+                ('Dashboard Connection', 'dashboardConnection')
+
+            ] %}
+
+            <div class="monitor-row">
+
+                <span>{{ label }}</span>
+
+                <strong id="{{ field }}">--</strong>
+
+            </div>
+
+            {% endfor %}
+
+        </div>
+
+    </div>
+
+</div>
+
+
+<!-- Monitoring pipeline -->
+
+<div class="panel mt-4">
+
+    <div class="panel-header">
+
+        <h5>
+
+            <i class="bi bi-diagram-3 me-2"></i>
+
+            Live Detection Pipeline
+
+        </h5>
+
+    </div>
+
+    <div class="p-3">
+
+        <div class="row g-3">
+
+            {% for icon, label in [
+
+                ('bi-file-earmark-text', 'Log Collection'),
+
+                ('bi-code-slash', 'Event Parsing'),
+
+                ('bi-shield-check', 'Threat Detection'),
+
+                ('bi-diagram-3', 'Threat Correlation'),
+
+                ('bi-database', 'Database Storage'),
+
+                ('bi-bell', 'Security Alerts')
+
+            ] %}
+
+            <div class="col-md-4 col-xl-2">
+
+                <div class="pipeline-step">
+
+                    <i class="bi {{ icon }}"></i>
+
+                    <p>{{ label }}</p>
+
+                </div>
+
+            </div>
+
+            {% endfor %}
+
+        </div>
+
+    </div>
+
+</div>
+
+
+<!-- Monitoring activity console -->
+
+<div class="panel mt-4 mb-4">
+
+    <div class="panel-header">
+
+        <div class="d-flex justify-content-between align-items-center w-100">
+
+            <h5>
+
+                <i class="bi bi-terminal me-2"></i>
+
+                Live Monitoring Activity
+
+            </h5>
+
+            <button id="clearConsoleButton"
+                    class="btn btn-sm btn-outline-secondary">
+
+                Clear Console
+
+            </button>
+
+        </div>
+
+    </div>
+
+    <div class="p-3">
+
+        <div id="monitorConsole"
+             class="monitor-console">
+
+        </div>
+
+        <p class="monitor-description mt-3 mb-0">
+
+            This console displays monitoring status changes
+            observed by the current browser session.
+
+        </p>
+
+    </div>
+
+</div>
+
+{% endblock %}
+
+
+{% block scripts %}
+
+<script>
+
+const monitoringUrls = {
+
+    sources: {{ url_for(
+        'monitoring.monitoring_sources'
+    ) | tojson }},
+
+    status: {{ url_for(
+        'monitoring.monitoring_status'
+    ) | tojson }},
+
+    start: {{ url_for(
+        'monitoring.start_monitoring'
+    ) | tojson }},
+
+    stop: {{ url_for(
+        'monitoring.stop_monitoring'
+    ) | tojson }}
+
+};
+
+
+let availableSources = [];
+
+let previousStatus = null;
+
+let requestInProgress = false;
+
+let pollingInProgress = false;
+
+let connectionAvailable = false;
+
+let connectionErrorReported = false;
+
+
+function setText(id, value) {
+
+    document.getElementById(id).textContent =
+        value ?? "--";
+
+}
+
+
+function formatTimestamp(timestamp) {
+
+    if (!timestamp) {
+
+        return "--";
+
+    }
+
+    const date = new Date(timestamp);
+
+    if (Number.isNaN(date.getTime())) {
+
+        return timestamp;
+
+    }
+
+    return date.toLocaleString();
+
+}
+
+
+function formatBytes(bytes) {
+
+    if (bytes < 1024) {
+
+        return `${bytes} B`;
+
+    }
+
+    if (bytes < 1024 * 1024) {
+
+        return `${(bytes / 1024).toFixed(2)} KB`;
+
+    }
+
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+
+}
+
+
+function addConsoleEntry(message, type = "info") {
+
+    const consoleBox = document.getElementById(
+        "monitorConsole"
+    );
+
+    const entry = document.createElement("div");
+
+    entry.className =
+        `console-entry console-${type}`;
+
+    const timestamp = new Date().toLocaleTimeString();
+
+    entry.textContent =
+        `[${timestamp}] ${message}`;
+
+    consoleBox.appendChild(entry);
+
+    while (consoleBox.children.length > 100) {
+
+        consoleBox.removeChild(
+            consoleBox.firstChild
+        );
+
+    }
+
+    consoleBox.scrollTop =
+        consoleBox.scrollHeight;
+
+}
+
+
+function showNotification(message, type) {
+
+    const notification = document.getElementById(
+        "monitorNotification"
+    );
+
+    notification.className = `alert alert-${type}`;
+
+    notification.textContent = message;
+
+}
+
+
+function updateControls() {
+
+    const running = Boolean(
+        previousStatus?.running
+    );
+
+    const sourceSelected = Boolean(
+
+        document.getElementById(
+            "monitorSource"
+        ).value
+
+    );
+
+    document.getElementById(
+        "startMonitoringButton"
+    ).disabled =
+
+        running ||
+        requestInProgress ||
+        !connectionAvailable ||
+        !sourceSelected;
+
+    document.getElementById(
+        "stopMonitoringButton"
+    ).disabled =
+
+        !running ||
+        requestInProgress ||
+        !connectionAvailable;
+
+    [
+
+        "monitorSource",
+
+        "pollInterval",
+
+        "collectionMode",
+
+        "refreshSourcesButton"
+
+    ].forEach(id => {
+
+        document.getElementById(id).disabled =
+
+            running || requestInProgress;
+
+    });
+
+}
+
+
+function updateSourceInformation() {
+
+    const filename = document.getElementById(
+        "monitorSource"
+    ).value;
+
+    const source = availableSources.find(
+
+        item => item.filename === filename
+
+    );
+
+    if (!source) {
+
+        setText(
+            "sourceInformation",
+            "No monitoring source selected."
+        );
+
+        updateControls();
+
+        return;
+
+    }
+
+    const checkpointMessage = source.has_checkpoint
+
+        ? `Saved checkpoint: ${source.checkpoint_position} bytes.`
+
+        : "No saved checkpoint.";
+
+    setText(
+
+        "sourceInformation",
+
+        `File size: ${formatBytes(source.size)}. ` +
+        checkpointMessage
+
+    );
+
+    updateControls();
+
+}
+
+
+async function loadSources() {
+
+    const select = document.getElementById(
+        "monitorSource"
+    );
+
+    const previousSelection = select.value;
+
+    try {
+
+        const response = await fetch(
+
+            monitoringUrls.sources,
+
+            {cache: "no-store"}
+
+        );
+
+        if (!response.ok) {
+
+            throw new Error(
+                "Unable to load monitoring sources."
+            );
+
+        }
+
+        const data = await response.json();
+
+        availableSources = data.sources;
+
+        select.replaceChildren();
+
+        if (!availableSources.length) {
+
+            const option = document.createElement("option");
+
+            option.value = "";
+
+            option.textContent = "No log files available";
+
+            select.appendChild(option);
+
+        } else {
+
+            availableSources.forEach(source => {
+
+                const option = document.createElement("option");
+
+                option.value = source.filename;
+
+                option.textContent = source.filename;
+
+                select.appendChild(option);
+
+            });
+
+            const preferredSource =
+
+                previousStatus?.source ||
+
+                previousSelection ||
+
+                "live_auth.log";
+
+            if (availableSources.some(
+
+                source => source.filename === preferredSource
+
+            )) {
+
+                select.value = preferredSource;
+
+            }
+
+        }
+
+        updateSourceInformation();
+
+    } catch (error) {
+
+        addConsoleEntry(
+            error.message,
+            "error"
+        );
+
+    }
+
+}
+
+
+function renderStatus(status) {
+
+    const statusElement = document.getElementById(
+        "monitorStatus"
+    );
+
+    const statusClasses = {
+
+        RUNNING: "status-running",
+
+        STOPPED: "status-stopped",
+
+        ERROR: "status-error",
+
+        STOPPING: "status-stopping"
+
+    };
+
+    statusElement.className =
+
+        "monitor-status " +
+
+        (statusClasses[status.status] || "status-stopped");
+
+    setText(
+        "monitorStatusText",
+        status.status
+    );
+
+    setText(
+        "serviceStatus",
+        status.status
+    );
+
+    setText(
+        "activeSource",
+        status.source
+    );
+
+    setText(
+        "activeInterval",
+        `${status.poll_interval} seconds`
+    );
+
+    setText(
+        "sessionStarted",
+        formatTimestamp(status.started_at)
+    );
+
+    setText(
+        "lastActivity",
+        formatTimestamp(status.last_activity)
+    );
+
+    setText(
+        "lastError",
+        status.last_error || "None"
+    );
+
+    setText(
+        "dashboardConnection",
+        "Connected"
+    );
+
+    [
+
+        "events_collected",
+
+        "alerts_generated",
+
+        "batches_processed",
+
+        "duplicate_batches"
+
+    ].forEach(field => {
+
+        setText(
+            field,
+            status[field] ?? 0
+        );
+
+    });
+
+    if (
+
+        !previousStatus ||
+
+        previousStatus.status !== status.status
+
+    ) {
+
+        addConsoleEntry(
+
+            `Monitoring service: ${status.status}`,
+
+            status.status === "ERROR"
+                ? "error"
+                : "info"
+
+        );
+
+    }
+
+    if (
+
+        previousStatus &&
+
+        previousStatus.started_at === status.started_at
+
+    ) {
+
+        const newEvents =
+
+            status.events_collected -
+
+            previousStatus.events_collected;
+
+        const newAlerts =
+
+            status.alerts_generated -
+
+            previousStatus.alerts_generated;
+
+        if (newEvents > 0 || newAlerts > 0) {
+
+            addConsoleEntry(
+
+                `Collected ${newEvents} events. ` +
+
+                `Generated ${newAlerts} alerts.`,
+
+                "success"
+
+            );
+
+        }
+
+    }
+
+    if (
+
+        status.last_error &&
+
+        status.last_error !== previousStatus?.last_error
+
+    ) {
+
+        addConsoleEntry(
+            status.last_error,
+            "error"
+        );
+
+    }
+
+    previousStatus = status;
+
+    if (
+
+        status.running &&
+
+        availableSources.some(
+
+            source => source.filename === status.source
+
+        )
+
+    ) {
+
+        document.getElementById(
+            "monitorSource"
+        ).value = status.source;
+
+    }
+
+    if (status.running) {
+
+        const intervalSelect = document.getElementById(
+            "pollInterval"
+        );
+
+        const intervalValue = String(
+            status.poll_interval
+        );
+
+        if (![...intervalSelect.options].some(
+
+            option => option.value === intervalValue
+
+        )) {
+
+            const option = document.createElement("option");
+
+            option.value = intervalValue;
+
+            option.textContent =
+                `${intervalValue} Seconds`;
+
+            intervalSelect.appendChild(option);
+
+        }
+
+        intervalSelect.value = intervalValue;
+
+    }
+
+    updateControls();
+
+}
+
+
+async function refreshMonitoringStatus() {
+
+    if (pollingInProgress || requestInProgress) {
+
+        return;
+
+    }
+
+    pollingInProgress = true;
+
+    try {
+
+        const response = await fetch(
+
+            monitoringUrls.status,
+
+            {cache: "no-store"}
+
+        );
+
+        if (!response.ok) {
+
+            throw new Error(
+                "Monitoring service unavailable."
+            );
+
+        }
+
+        const status = await response.json();
+
+        connectionAvailable = true;
+
+        connectionErrorReported = false;
+
+        renderStatus(status);
+
+    } catch (error) {
+
+        connectionAvailable = false;
+
+        setText(
+            "dashboardConnection",
+            "Disconnected"
+        );
+
+        setText(
+            "monitorStatusText",
+            "DISCONNECTED"
+        );
+
+        document.getElementById(
+            "monitorStatus"
+        ).className = "monitor-status status-error";
+
+        if (!connectionErrorReported) {
+
+            addConsoleEntry(
+                error.message,
+                "error"
+            );
+
+            connectionErrorReported = true;
+
+        }
+
+        updateControls();
+
+    } finally {
+
+        pollingInProgress = false;
+
+    }
+
+}
+
+
+async function sendMonitoringCommand(url, payload) {
+
+    if (requestInProgress) {
+
+        return;
+
+    }
+
+    requestInProgress = true;
+
+    updateControls();
+
+    try {
+
+        const response = await fetch(url, {
+
+            method: "POST",
+
+            headers: {
+
+                "Content-Type": "application/json"
+
+            },
+
+            body: JSON.stringify(payload)
+
+        });
+
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+
+            throw new Error(
+
+                data.error || "Monitoring operation failed."
+
+            );
+
+        }
+
+        showNotification(
+            data.message,
+            "success"
+        );
+
+        addConsoleEntry(
+            data.message,
+            "success"
+        );
+
+        renderStatus(data.monitoring);
+
+    } catch (error) {
+
+        showNotification(
+            error.message,
+            "danger"
+        );
+
+        addConsoleEntry(
+            error.message,
+            "error"
+        );
+
+    } finally {
+
+        requestInProgress = false;
+
+        updateControls();
+
+        await refreshMonitoringStatus();
+
+    }
+
+}
+
+
+function startMonitoring() {
+
+    const filename = document.getElementById(
+        "monitorSource"
+    ).value;
+
+    const interval = Number(
+
+        document.getElementById(
+            "pollInterval"
+        ).value
+
+    );
+
+    const startFromEnd =
+
+        document.getElementById(
+            "collectionMode"
+        ).value === "new";
+
+    if (!filename) {
+
+        showNotification(
+            "Select a monitoring source.",
+            "warning"
+        );
+
+        return;
+
+    }
+
+    sendMonitoringCommand(
+
+        monitoringUrls.start,
+
+        {
+
+            filename: filename,
+
+            interval: interval,
+
+            start_from_end: startFromEnd
+
+        }
+
+    );
+
+}
+
+
+function stopMonitoring() {
+
+    sendMonitoringCommand(
+
+        monitoringUrls.stop,
+
+        {}
+
+    );
+
+}
+
+
+document.addEventListener(
+
+    "DOMContentLoaded",
+
+    async () => {
+
+        addConsoleEntry(
+
+            "CyberLens monitoring dashboard initialized."
+
+        );
+
+        document.getElementById(
+            "startMonitoringButton"
+        ).addEventListener(
+
+            "click",
+            startMonitoring
+
+        );
+
+        document.getElementById(
+            "stopMonitoringButton"
+        ).addEventListener(
+
+            "click",
+            stopMonitoring
+
+        );
+
+        document.getElementById(
+            "refreshSourcesButton"
+        ).addEventListener(
+
+            "click",
+            loadSources
+
+        );
+
+        document.getElementById(
+            "monitorSource"
+        ).addEventListener(
+
+            "change",
+            updateSourceInformation
+
+        );
+
+        document.getElementById(
+            "clearConsoleButton"
+        ).addEventListener(
+
+            "click",
+
+            () => {
+
+                document.getElementById(
+                    "monitorConsole"
+                ).replaceChildren();
+
+            }
+
+        );
+
+        await refreshMonitoringStatus();
+
+        await loadSources();
+
+        setInterval(
+
+            refreshMonitoringStatus,
+
+            2000
+
+        );
+
+    }
+
+);
+
+</script>
+
+{% endblock %}

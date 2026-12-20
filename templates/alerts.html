@@ -1,0 +1,1171 @@
+{% extends "base.html" %}
+
+{% block title %}Security Alerts | CyberLens SIEM{% endblock %}
+
+{% block page_title %}Security Alerts{% endblock %}
+
+{% block page_subtitle %}
+Threat detection, MITRE ATT&CK intelligence and incident investigation
+{% endblock %}
+
+
+{% block content %}
+
+<style>
+
+    .threat-badge {
+        display: inline-block;
+        padding: 5px 10px;
+        border-radius: 6px;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: .4px;
+    }
+
+    .severity-critical {
+        color: #ff7777;
+        background: rgba(239,68,68,.15);
+    }
+
+    .severity-high {
+        color: #fb923c;
+        background: rgba(249,115,22,.15);
+    }
+
+    .severity-medium {
+        color: #facc15;
+        background: rgba(234,179,8,.15);
+    }
+
+    .severity-low {
+        color: #60a5fa;
+        background: rgba(59,130,246,.15);
+    }
+
+    .severity-info {
+        color: #94a3b8;
+        background: rgba(148,163,184,.15);
+    }
+
+    .mitre-badge {
+        color: #a5b4fc;
+        background: rgba(99,102,241,.15);
+        border: 1px solid rgba(99,102,241,.3);
+        padding: 5px 9px;
+        border-radius: 5px;
+        font-size: 12px;
+        font-weight: 600;
+    }
+
+    .investigation-card {
+        background: #111827;
+        border: 1px solid #263449;
+        border-radius: 10px;
+        padding: 18px;
+        height: 100%;
+    }
+
+    .investigation-label {
+        color: #94a3b8;
+        font-size: 12px;
+        margin-bottom: 6px;
+        text-transform: uppercase;
+    }
+
+    .investigation-value {
+        color: #e2e8f0;
+        font-size: 15px;
+        overflow-wrap: anywhere;
+    }
+
+    .evidence-box {
+        background: #080f1c;
+        color: #a7f3d0;
+        border: 1px solid #263449;
+        border-radius: 8px;
+        padding: 18px;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        max-height: 350px;
+        overflow-y: auto;
+        font-size: 12px;
+    }
+
+    .recommendation-item {
+        background: #111827;
+        border: 1px solid #263449;
+        border-left: 3px solid #3b82f6;
+        padding: 12px 15px;
+        margin-bottom: 9px;
+        border-radius: 5px;
+        color: #cbd5e1;
+    }
+
+    .alert-table {
+        --bs-table-bg: transparent;
+        --bs-table-color: #cbd5e1;
+        --bs-table-border-color: #263449;
+        vertical-align: middle;
+    }
+
+    .alert-table th {
+        color: #94a3b8;
+        font-size: 12px;
+        white-space: nowrap;
+    }
+
+    .alert-table td {
+        font-size: 13px;
+    }
+
+    .technique-summary-card {
+        background: #111827;
+        border: 1px solid #263449;
+        border-radius: 8px;
+        padding: 15px;
+        height: 100%;
+    }
+
+    .modal-content {
+        background: #0f172a;
+        color: #e2e8f0;
+        border: 1px solid #334155;
+    }
+
+    .modal-header,
+    .modal-footer {
+        border-color: #334155;
+    }
+
+</style>
+
+
+<!-- Notifications -->
+
+{% if request.args.get("success") %}
+
+<div class="alert alert-success">
+    <i class="bi bi-check-circle me-2"></i>
+    {{ request.args.get("success") }}
+</div>
+
+{% endif %}
+
+
+{% if request.args.get("error") %}
+
+<div class="alert alert-danger">
+    <i class="bi bi-exclamation-triangle me-2"></i>
+    {{ request.args.get("error") }}
+</div>
+
+{% endif %}
+
+
+<!-- Security metrics -->
+
+<div class="stats-grid">
+
+    <div class="stat-card">
+
+        <div class="stat-top">
+
+            <div class="stat-icon blue">
+                <i class="bi bi-shield"></i>
+            </div>
+
+        </div>
+
+        <div class="stat-label">Total Alerts</div>
+
+        <div class="stat-value">
+            {{ total_alerts }}
+        </div>
+
+        <div class="stat-bottom">
+            All detected security alerts
+        </div>
+
+    </div>
+
+
+    <div class="stat-card">
+
+        <div class="stat-top">
+
+            <div class="stat-icon orange">
+                <i class="bi bi-exclamation-circle"></i>
+            </div>
+
+        </div>
+
+        <div class="stat-label">Open Alerts</div>
+
+        <div class="stat-value">
+            {{ open_alerts }}
+        </div>
+
+        <div class="stat-bottom">
+            Awaiting investigation
+        </div>
+
+    </div>
+
+
+    <div class="stat-card">
+
+        <div class="stat-top">
+
+            <div class="stat-icon red">
+                <i class="bi bi-shield-exclamation"></i>
+            </div>
+
+        </div>
+
+        <div class="stat-label">Active Critical Alerts</div>
+
+        <div class="stat-value">
+            {{ critical_alerts }}
+        </div>
+
+        <div class="stat-bottom">
+            Requires priority attention
+        </div>
+
+    </div>
+
+
+    <div class="stat-card">
+
+        <div class="stat-top">
+
+            <div class="stat-icon green">
+                <i class="bi bi-check-circle"></i>
+            </div>
+
+        </div>
+
+        <div class="stat-label">Resolved Alerts</div>
+
+        <div class="stat-value">
+            {{ resolved_alerts }}
+        </div>
+
+        <div class="stat-bottom">
+            Completed investigations
+        </div>
+
+    </div>
+
+</div>
+
+
+<!-- MITRE ATT&CK overview -->
+
+<div class="panel mt-4">
+
+    <div class="panel-header">
+
+        <div>
+
+            <h5>
+                <i class="bi bi-diagram-3 me-2"></i>
+                MITRE ATT&CK Intelligence
+            </h5>
+
+            <p class="text-secondary mb-0">
+                Potential adversary techniques identified by detection rules
+            </p>
+
+        </div>
+
+    </div>
+
+    <div class="p-3">
+
+        <div class="row g-3 mb-3">
+
+            <div class="col-md-4">
+
+                <div class="technique-summary-card">
+
+                    <div class="investigation-label">
+                        Identified Techniques
+                    </div>
+
+                    <h3 id="mitreTechniqueCount">--</h3>
+
+                </div>
+
+            </div>
+
+
+            <div class="col-md-4">
+
+                <div class="technique-summary-card">
+
+                    <div class="investigation-label">
+                        Mapped Alerts
+                    </div>
+
+                    <h3 id="mitreMappedCount">--</h3>
+
+                </div>
+
+            </div>
+
+
+            <div class="col-md-4">
+
+                <div class="technique-summary-card">
+
+                    <div class="investigation-label">
+                        Unmapped Alerts
+                    </div>
+
+                    <h3 id="mitreUnmappedCount">--</h3>
+
+                </div>
+
+            </div>
+
+        </div>
+
+
+        <div class="table-responsive">
+
+            <table class="table alert-table">
+
+                <thead>
+
+                    <tr>
+
+                        <th>Technique ID</th>
+                        <th>Technique</th>
+                        <th>Tactic</th>
+                        <th>Alerts</th>
+
+                    </tr>
+
+                </thead>
+
+                <tbody id="mitreSummaryBody">
+
+                    <tr>
+
+                        <td colspan="4">
+                            Loading threat intelligence...
+                        </td>
+
+                    </tr>
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+        <small class="text-secondary">
+            Technique mappings indicate potential activity,
+            not confirmed adversary behaviour.
+        </small>
+
+    </div>
+
+</div>
+
+
+<!-- Search and filters -->
+
+<div class="panel mt-4">
+
+    <div class="panel-header">
+
+        <h5>
+            <i class="bi bi-funnel me-2"></i>
+            Alert Filters
+        </h5>
+
+    </div>
+
+    <div class="p-3">
+
+        <form method="GET"
+              action="{{ url_for('alerts.alerts_page') }}">
+
+            <div class="row g-3">
+
+                <div class="col-lg-5">
+
+                    <label class="form-label">Search</label>
+
+                    <input
+                        type="text"
+                        name="search"
+                        class="form-control bg-dark text-light border-secondary"
+                        placeholder="Search IP, username, threat..."
+                        value="{{ request.args.get('search', '') }}"
+                    >
+
+                </div>
+
+
+                <div class="col-lg-3">
+
+                    <label class="form-label">Severity</label>
+
+                    <select name="severity"
+                            class="form-select bg-dark text-light border-secondary">
+
+                        <option value="">All Severities</option>
+
+                        {% for severity in
+                        ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO'] %}
+
+                        <option value="{{ severity }}"
+                            {% if request.args.get('severity') == severity %}
+                            selected
+                            {% endif %}>
+
+                            {{ severity }}
+
+                        </option>
+
+                        {% endfor %}
+
+                    </select>
+
+                </div>
+
+
+                <div class="col-lg-4">
+
+                    <label class="form-label">Status</label>
+
+                    <select name="status"
+                            class="form-select bg-dark text-light border-secondary">
+
+                        <option value="">All Statuses</option>
+
+                        {% for status in
+                        ['OPEN', 'INVESTIGATING', 'RESOLVED', 'FALSE_POSITIVE'] %}
+
+                        <option value="{{ status }}"
+                            {% if request.args.get('status') == status %}
+                            selected
+                            {% endif %}>
+
+                            {{ status.replace('_', ' ') }}
+
+                        </option>
+
+                        {% endfor %}
+
+                    </select>
+
+                </div>
+
+            </div>
+
+
+            <div class="d-flex flex-wrap gap-2 mt-3">
+
+                <button class="btn btn-primary">
+
+                    <i class="bi bi-search me-1"></i>
+                    Apply Filters
+
+                </button>
+
+                <a href="{{ url_for('alerts.alerts_page') }}"
+                   class="btn btn-outline-secondary">
+
+                    Reset
+
+                </a>
+
+                <a href="{{ url_for(
+                    'alerts.export_alerts',
+                    search=request.args.get('search', ''),
+                    severity=request.args.get('severity', ''),
+                    status=request.args.get('status', '')
+                ) }}"
+                   class="btn btn-outline-success">
+
+                    <i class="bi bi-download me-1"></i>
+                    Export CSV
+
+                </a>
+
+            </div>
+
+        </form>
+
+    </div>
+
+</div>
+
+
+<!-- Security alerts table -->
+
+<div class="panel mt-4">
+
+    <div class="panel-header">
+
+        <h5>
+            <i class="bi bi-shield-exclamation me-2"></i>
+            Detected Security Alerts
+        </h5>
+
+        <span class="text-secondary">
+            {{ pagination.total }} results
+        </span>
+
+    </div>
+
+    <div class="table-responsive">
+
+        <table class="table alert-table table-hover mb-0">
+
+            <thead>
+
+                <tr>
+
+                    <th>ID</th>
+                    <th>Threat</th>
+                    <th>Severity</th>
+                    <th>MITRE</th>
+                    <th>Source IP</th>
+                    <th>Risk</th>
+                    <th>Status</th>
+                    <th>Action</th>
+
+                </tr>
+
+            </thead>
+
+            <tbody>
+
+                {% for alert in alerts %}
+
+                {% set intelligence =
+                    get_mitre_information(alert.alert_type) %}
+
+                <tr>
+
+                    <td>#{{ alert.id }}</td>
+
+                    <td>
+
+                        <strong>{{ alert.title }}</strong>
+
+                        <div class="text-secondary small">
+                            {{ alert.timestamp.strftime('%d %b %Y %H:%M') }}
+                        </div>
+
+                    </td>
+
+                    <td>
+
+                        <span class="threat-badge severity-{{ alert.severity|lower }}">
+                            {{ alert.severity }}
+                        </span>
+
+                    </td>
+
+                    <td>
+
+                        {% if intelligence.technique_id %}
+
+                        <span class="mitre-badge">
+                            {{ intelligence.technique_id }}
+                        </span>
+
+                        {% else %}
+
+                        <span class="text-secondary">Unmapped</span>
+
+                        {% endif %}
+
+                    </td>
+
+                    <td>{{ alert.source_ip or 'N/A' }}</td>
+
+                    <td>{{ alert.risk_score }}/100</td>
+
+                    <td>{{ alert.status.replace('_', ' ') }}</td>
+
+                    <td>
+
+                        <button
+                            class="btn btn-sm btn-outline-primary"
+                            onclick="investigateAlert({{ alert.id }})">
+
+                            <i class="bi bi-search"></i>
+                            Investigate
+
+                        </button>
+
+                    </td>
+
+                </tr>
+
+                {% else %}
+
+                <tr>
+
+                    <td colspan="8"
+                        class="text-center py-5 text-secondary">
+
+                        No security alerts found.
+
+                    </td>
+
+                </tr>
+
+                {% endfor %}
+
+            </tbody>
+
+        </table>
+
+    </div>
+
+
+    <!-- Pagination -->
+
+    {% if pagination.pages > 1 %}
+
+    <div class="p-3 d-flex justify-content-between align-items-center">
+
+        <span class="text-secondary">
+
+            Page {{ pagination.page }} of {{ pagination.pages }}
+
+        </span>
+
+        <div class="d-flex gap-2">
+
+            {% if pagination.has_prev %}
+
+            <a class="btn btn-sm btn-outline-secondary"
+
+               href="{{ url_for(
+                   'alerts.alerts_page',
+                   page=pagination.prev_num,
+                   search=request.args.get('search', ''),
+                   severity=request.args.get('severity', ''),
+                   status=request.args.get('status', '')
+               ) }}">
+
+                Previous
+
+            </a>
+
+            {% endif %}
+
+
+            {% if pagination.has_next %}
+
+            <a class="btn btn-sm btn-outline-secondary"
+
+               href="{{ url_for(
+                   'alerts.alerts_page',
+                   page=pagination.next_num,
+                   search=request.args.get('search', ''),
+                   severity=request.args.get('severity', ''),
+                   status=request.args.get('status', '')
+               ) }}">
+
+                Next
+
+            </a>
+
+            {% endif %}
+
+        </div>
+
+    </div>
+
+    {% endif %}
+
+</div>
+
+
+<!-- Investigation modal -->
+
+<div class="modal fade"
+     id="investigationModal"
+     tabindex="-1">
+
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+
+        <div class="modal-content">
+
+            <div class="modal-header">
+
+                <div>
+
+                    <h5 class="modal-title">
+
+                        <i class="bi bi-shield-check me-2"></i>
+                        Security Incident Investigation
+
+                    </h5>
+
+                    <small class="text-secondary"
+                           id="investigationAlertId"></small>
+
+                </div>
+
+                <button type="button"
+                        class="btn-close btn-close-white"
+                        data-bs-dismiss="modal"></button>
+
+            </div>
+
+
+            <div class="modal-body">
+
+                <h4 id="incidentTitle" class="mb-3"></h4>
+
+                <p id="incidentDescription"
+                   class="text-secondary"></p>
+
+
+                <div class="row g-3 mb-4">
+
+                    {% for label, field_id in [
+
+                        ('Severity', 'incidentSeverity'),
+                        ('Risk Score', 'incidentRisk'),
+                        ('Source IP', 'incidentIP'),
+                        ('Username', 'incidentUsername'),
+                        ('Timestamp', 'incidentTimestamp'),
+                        ('Status', 'incidentStatus')
+
+                    ] %}
+
+                    <div class="col-md-4">
+
+                        <div class="investigation-card">
+
+                            <div class="investigation-label">
+                                {{ label }}
+                            </div>
+
+                            <div class="investigation-value"
+                                 id="{{ field_id }}"></div>
+
+                        </div>
+
+                    </div>
+
+                    {% endfor %}
+
+                </div>
+
+
+                <!-- MITRE information -->
+
+                <h5 class="mb-3">
+
+                    <i class="bi bi-diagram-3 me-2"></i>
+                    MITRE ATT&CK Intelligence
+
+                </h5>
+
+                <div class="row g-3 mb-3">
+
+                    {% for label, field_id in [
+
+                        ('Technique ID', 'incidentTechniqueId'),
+                        ('Technique', 'incidentTechniqueName'),
+                        ('Tactic', 'incidentTactic'),
+                        ('Detection Confidence', 'incidentConfidence')
+
+                    ] %}
+
+                    <div class="col-md-6">
+
+                        <div class="investigation-card">
+
+                            <div class="investigation-label">
+                                {{ label }}
+                            </div>
+
+                            <div class="investigation-value"
+                                 id="{{ field_id }}"></div>
+
+                        </div>
+
+                    </div>
+
+                    {% endfor %}
+
+                </div>
+
+                <a id="mitreReference"
+                   class="btn btn-sm btn-outline-primary mb-4 d-none"
+                   target="_blank"
+                   rel="noopener noreferrer">
+
+                    <i class="bi bi-box-arrow-up-right me-1"></i>
+                    View Official MITRE Technique
+
+                </a>
+
+                <p class="small text-secondary">
+                    Confidence is a rule-based qualitative assessment,
+                    not a probability of compromise.
+                </p>
+
+
+                <!-- Investigation recommendations -->
+
+                <h5 class="mt-4 mb-3">
+
+                    <i class="bi bi-list-check me-2"></i>
+                    Recommended Investigation Actions
+
+                </h5>
+
+                <div id="incidentRecommendations"></div>
+
+
+                <!-- Evidence -->
+
+                <h5 class="mt-4 mb-3">
+
+                    <i class="bi bi-file-earmark-code me-2"></i>
+                    Original Security Evidence
+
+                </h5>
+
+                <pre class="evidence-box"
+                     id="incidentEvidence"></pre>
+
+
+                <!-- Status management -->
+
+                <h5 class="mt-4 mb-3">
+                    Incident Status Management
+                </h5>
+
+                <form method="POST"
+                      id="incidentStatusForm">
+
+                    <div class="row g-2">
+
+                        <div class="col-md-8">
+
+                            <select
+                                name="status"
+                                id="incidentStatusSelect"
+                                class="form-select bg-dark text-light border-secondary">
+
+                                <option value="OPEN">Open</option>
+
+                                <option value="INVESTIGATING">
+                                    Investigating
+                                </option>
+
+                                <option value="RESOLVED">Resolved</option>
+
+                                <option value="FALSE_POSITIVE">
+                                    False Positive
+                                </option>
+
+                            </select>
+
+                        </div>
+
+                        <div class="col-md-4">
+
+                            <button
+                                type="submit"
+                                class="btn btn-primary w-100">
+
+                                Update Status
+
+                            </button>
+
+                        </div>
+
+                    </div>
+
+                </form>
+
+            </div>
+
+
+            <div class="modal-footer">
+
+                <button type="button"
+                        class="btn btn-secondary"
+                        data-bs-dismiss="modal">
+
+                    Close Investigation
+
+                </button>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+{% endblock %}
+
+
+{% block scripts %}
+
+<script>
+
+const alertsBaseUrl = {{ url_for('alerts.alerts_page') | tojson }};
+
+const mitreSummaryUrl = {{ url_for('alerts.mitre_summary') | tojson }};
+
+
+function setText(id, value) {
+
+    document.getElementById(id).textContent =
+        value ?? "N/A";
+
+}
+
+
+// ============================================================
+// LOAD MITRE SUMMARY
+// ============================================================
+
+async function loadMitreSummary() {
+
+    const tbody = document.getElementById(
+        "mitreSummaryBody"
+    );
+
+    try {
+
+        const response = await fetch(mitreSummaryUrl);
+
+        if (!response.ok) {
+
+            throw new Error("Unable to load MITRE summary.");
+
+        }
+
+        const data = await response.json();
+
+        setText("mitreTechniqueCount", data.total_techniques);
+
+        setText("mitreMappedCount", data.mapped_alerts);
+
+        setText("mitreUnmappedCount", data.unmapped_alerts);
+
+        tbody.replaceChildren();
+
+        if (!data.techniques.length) {
+
+            const row = tbody.insertRow();
+
+            const cell = row.insertCell();
+
+            cell.colSpan = 4;
+
+            cell.textContent = "No mapped techniques available.";
+
+            return;
+
+        }
+
+        data.techniques.forEach(technique => {
+
+            const row = tbody.insertRow();
+
+            const values = [
+
+                technique.technique_id,
+
+                technique.technique_name,
+
+                technique.tactic,
+
+                technique.alert_count
+
+            ];
+
+            values.forEach(value => {
+
+                const cell = row.insertCell();
+
+                cell.textContent = value;
+
+            });
+
+        });
+
+    } catch (error) {
+
+        tbody.replaceChildren();
+
+        const row = tbody.insertRow();
+
+        const cell = row.insertCell();
+
+        cell.colSpan = 4;
+
+        cell.textContent = "Unable to load threat intelligence.";
+
+    }
+
+}
+
+
+// ============================================================
+// INVESTIGATE SECURITY ALERT
+// ============================================================
+
+async function investigateAlert(alertId) {
+
+    try {
+
+        const response = await fetch(
+            `${alertsBaseUrl}${alertId}`
+        );
+
+        if (!response.ok) {
+
+            throw new Error("Unable to retrieve alert.");
+
+        }
+
+        const alert = await response.json();
+
+        setText("investigationAlertId", `Alert #${alert.id}`);
+
+        setText("incidentTitle", alert.title);
+
+        setText("incidentDescription", alert.description);
+
+        setText("incidentSeverity", alert.severity);
+
+        setText("incidentRisk", `${alert.risk_score}/100`);
+
+        setText("incidentIP", alert.source_ip);
+
+        setText("incidentUsername", alert.username);
+
+        setText("incidentTimestamp", alert.timestamp);
+
+        setText("incidentStatus", alert.status);
+
+        setText(
+            "incidentTechniqueId",
+            alert.technique_id || "Unmapped"
+        );
+
+        setText("incidentTechniqueName", alert.technique_name);
+
+        setText("incidentTactic", alert.tactic);
+
+        setText("incidentConfidence", alert.confidence);
+
+        setText(
+            "incidentEvidence",
+            alert.evidence || "No evidence available."
+        );
+
+
+        // Official MITRE reference
+
+        const reference = document.getElementById(
+            "mitreReference"
+        );
+
+        reference.classList.add("d-none");
+
+        reference.removeAttribute("href");
+
+        if (alert.mitre_reference) {
+
+            const url = new URL(alert.mitre_reference);
+
+            if (
+
+                url.protocol === "https:"
+
+                && url.hostname === "attack.mitre.org"
+
+            ) {
+
+                reference.href = url.href;
+
+                reference.classList.remove("d-none");
+
+            }
+
+        }
+
+
+        // Investigation recommendations
+
+        const recommendations = document.getElementById(
+            "incidentRecommendations"
+        );
+
+        recommendations.replaceChildren();
+
+        (alert.recommendations || []).forEach((action, index) => {
+
+            const item = document.createElement("div");
+
+            item.className = "recommendation-item";
+
+            item.textContent = `${index + 1}. ${action}`;
+
+            recommendations.appendChild(item);
+
+        });
+
+
+        // Status management
+
+        document.getElementById(
+            "incidentStatusForm"
+        ).action = `${alertsBaseUrl}${alert.id}/status`;
+
+        document.getElementById(
+            "incidentStatusSelect"
+        ).value = alert.status;
+
+
+        // Display investigation modal
+
+        const modal = bootstrap.Modal.getOrCreateInstance(
+
+            document.getElementById("investigationModal")
+
+        );
+
+        modal.show();
+
+    } catch (error) {
+
+        window.alert("Unable to load the security investigation.");
+
+    }
+
+}
+
+
+document.addEventListener(
+    "DOMContentLoaded",
+    loadMitreSummary
+);
+
+</script>
+
+{% endblock %}

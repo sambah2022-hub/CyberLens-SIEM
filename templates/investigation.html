@@ -1,0 +1,753 @@
+{% extends "base.html" %}
+
+{% block title %}
+Incident Investigation | CyberLens SIEM
+{% endblock %}
+
+{% block page_title %}
+Incident Investigation
+{% endblock %}
+
+{% block page_subtitle %}
+Security event correlation and incident timeline analysis
+{% endblock %}
+
+
+{% block content %}
+
+<style>
+
+    .investigation-box {
+        background: #111827;
+        border: 1px solid #263449;
+        border-radius: 10px;
+        padding: 20px;
+    }
+
+    .timeline-container {
+        border-left: 2px solid #334155;
+        margin-left: 15px;
+        padding-left: 25px;
+    }
+
+    .timeline-event {
+        position: relative;
+        background: #111827;
+        border: 1px solid #263449;
+        border-radius: 8px;
+        padding: 18px;
+        margin-bottom: 20px;
+    }
+
+    .timeline-event::before {
+        content: "";
+        position: absolute;
+        left: -33px;
+        top: 22px;
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: #3b82f6;
+        border: 3px solid #0f172a;
+    }
+
+    .timeline-danger::before {
+        background: #ef4444;
+    }
+
+    .timeline-success::before {
+        background: #22c55e;
+    }
+
+    .event-message {
+        color: #cbd5e1;
+        overflow-wrap: anywhere;
+        font-family: monospace;
+        font-size: 13px;
+        background: #080f1c;
+        padding: 12px;
+        border-radius: 6px;
+        margin-top: 12px;
+        white-space: pre-wrap;
+    }
+
+    .investigation-table {
+        --bs-table-bg: transparent;
+        --bs-table-color: #cbd5e1;
+        --bs-table-border-color: #263449;
+    }
+
+</style>
+
+
+<!-- Incident information -->
+
+<div class="investigation-box mb-4">
+
+    <div class="d-flex flex-wrap justify-content-between gap-3">
+
+        <div>
+
+            <small class="text-secondary">
+
+                INCIDENT #{{ alert.id }}
+
+            </small>
+
+            <h4 class="mt-2">
+
+                {{ alert.title }}
+
+            </h4>
+
+            <p class="text-secondary">
+
+                {{ alert.description }}
+
+            </p>
+
+            <span class="badge bg-danger me-2">
+
+                {{ alert.severity }}
+
+            </span>
+
+            <span class="badge bg-primary me-2">
+
+                Risk {{ alert.risk_score }}/100
+
+            </span>
+
+            <span class="badge bg-secondary">
+
+                {{ alert.status }}
+
+            </span>
+
+        </div>
+
+        <div>
+
+            <a href="{{ url_for('alerts.alerts_page') }}"
+
+               class="btn btn-outline-secondary">
+
+                <i class="bi bi-arrow-left me-2"></i>
+
+                Back to Alerts
+
+            </a>
+
+        </div>
+
+    </div>
+
+</div>
+
+
+<!-- Investigation controls -->
+
+<div class="panel mb-4">
+
+    <div class="panel-header">
+
+        <h5>
+
+            <i class="bi bi-clock-history me-2"></i>
+
+            Investigation Scope
+
+        </h5>
+
+    </div>
+
+    <div class="p-3">
+
+        <div class="row g-3 align-items-end">
+
+            <div class="col-md-5">
+
+                <label class="form-label">
+
+                    Investigation Time Window
+
+                </label>
+
+                <select id="investigationWindow"
+
+                        class="form-select bg-dark text-light border-secondary">
+
+                    <option value="15">15 Minutes</option>
+
+                    <option value="30">30 Minutes</option>
+
+                    <option value="60" selected>1 Hour</option>
+
+                    <option value="360">6 Hours</option>
+
+                    <option value="1440">24 Hours</option>
+
+                </select>
+
+            </div>
+
+            <div class="col-md-4">
+
+                <button class="btn btn-primary"
+
+                        onclick="loadInvestigation()">
+
+                    <i class="bi bi-search me-2"></i>
+
+                    Analyze Related Events
+
+                </button>
+
+            </div>
+
+        </div>
+
+        <p class="text-secondary small mt-3 mb-0"
+
+           id="investigationRange">
+
+            Loading investigation scope...
+
+        </p>
+
+    </div>
+
+</div>
+
+
+<div id="investigationError"
+
+     class="alert alert-danger d-none">
+
+</div>
+
+
+<!-- Investigation statistics -->
+
+<div class="stats-grid">
+
+    {% for label, field, icon, color in [
+
+        ('Matching Events', 'total_matching_events', 'bi-activity', 'blue'),
+
+        ('Failed Logins', 'failed_logins', 'bi-shield-x', 'red'),
+
+        ('Successful Logins', 'successful_logins', 'bi-person-check', 'green'),
+
+        ('High Risk Events', 'high_risk_events', 'bi-exclamation-triangle', 'orange'),
+
+        ('Unique IP Addresses', 'unique_ips', 'bi-globe', 'blue'),
+
+        ('Unique Accounts', 'unique_users', 'bi-people', 'blue'),
+
+        ('Related Alerts', 'related_alerts', 'bi-bell', 'red')
+
+    ] %}
+
+    <div class="stat-card">
+
+        <div class="stat-top">
+
+            <div class="stat-icon {{ color }}">
+
+                <i class="bi {{ icon }}"></i>
+
+            </div>
+
+        </div>
+
+        <div class="stat-label">{{ label }}</div>
+
+        <div class="stat-value" id="{{ field }}">--</div>
+
+        <div class="stat-bottom">
+
+            Investigation results
+
+        </div>
+
+    </div>
+
+    {% endfor %}
+
+</div>
+
+
+<!-- Timeline -->
+
+<div class="panel mt-4">
+
+    <div class="panel-header">
+
+        <h5>
+
+            <i class="bi bi-clock-history me-2"></i>
+
+            Security Event Timeline
+
+        </h5>
+
+    </div>
+
+    <div class="p-4">
+
+        <p class="text-secondary small"
+
+           id="timelineSummary">
+
+        </p>
+
+        <div id="securityTimeline"
+
+             class="timeline-container">
+
+            Loading security events...
+
+        </div>
+
+    </div>
+
+</div>
+
+
+<!-- Related alerts -->
+
+<div class="panel mt-4 mb-4">
+
+    <div class="panel-header">
+
+        <h5>
+
+            <i class="bi bi-diagram-3 me-2"></i>
+
+            Related Security Alerts
+
+        </h5>
+
+    </div>
+
+    <div class="p-3">
+
+        <p class="text-secondary small">
+
+            Related alerts are matched using shared identities
+            and alert ingestion timestamps.
+
+        </p>
+
+        <div class="table-responsive">
+
+            <table class="table investigation-table">
+
+                <thead>
+
+                    <tr>
+
+                        <th>ID</th>
+
+                        <th>Threat</th>
+
+                        <th>Severity</th>
+
+                        <th>MITRE</th>
+
+                        <th>Risk</th>
+
+                        <th>Status</th>
+
+                        <th>Action</th>
+
+                    </tr>
+
+                </thead>
+
+                <tbody id="relatedAlertsBody">
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+    </div>
+
+</div>
+
+{% endblock %}
+
+
+{% block scripts %}
+
+<script>
+
+const investigationDataUrl = {{ url_for(
+    'investigation.investigation_data',
+    alert_id=alert.id
+) | tojson }};
+
+const investigationBaseUrl = {{ url_for(
+    'investigation.investigation_page',
+    alert_id=0
+) | tojson }};
+
+const eventDetailsBaseUrl = {{ url_for(
+    'logs.event_details',
+    event_id=0
+) | tojson }};
+
+
+function createElement(tag, className, text) {
+
+    const element = document.createElement(tag);
+
+    if (className) {
+
+        element.className = className;
+
+    }
+
+    if (text !== undefined) {
+
+        element.textContent = text;
+
+    }
+
+    return element;
+
+}
+
+
+function updateStatistics(statistics) {
+
+    Object.entries(statistics).forEach(([key, value]) => {
+
+        const element = document.getElementById(key);
+
+        if (element) {
+
+            element.textContent = value;
+
+        }
+
+    });
+
+}
+
+
+function renderTimeline(events) {
+
+    const container = document.getElementById(
+        "securityTimeline"
+    );
+
+    container.replaceChildren();
+
+    if (!events.length) {
+
+        container.appendChild(
+
+            createElement(
+
+                "p",
+
+                "text-secondary",
+
+                "No related security events found."
+
+            )
+
+        );
+
+        return;
+
+    }
+
+    events.forEach(event => {
+
+        let eventClass = "timeline-event";
+
+        if (event.event_type === "FAILED_LOGIN") {
+
+            eventClass += " timeline-danger";
+
+        } else if (
+            event.event_type === "SUCCESSFUL_LOGIN"
+        ) {
+
+            eventClass += " timeline-success";
+
+        }
+
+        const card = createElement(
+
+            "div",
+
+            eventClass
+
+        );
+
+        card.appendChild(
+
+            createElement(
+
+                "small",
+
+                "text-secondary",
+
+                event.timestamp
+
+            )
+
+        );
+
+        card.appendChild(
+
+            createElement(
+
+                "h6",
+
+                "mt-2",
+
+                event.event_type.replaceAll("_", " ")
+
+            )
+
+        );
+
+        card.appendChild(
+
+            createElement(
+
+                "div",
+
+                "small text-secondary",
+
+                `IP: ${event.source_ip || "N/A"} | ` +
+                `User: ${event.username || "N/A"} | ` +
+                `Risk: ${event.risk_score}/100`
+
+            )
+
+        );
+
+        card.appendChild(
+
+            createElement(
+
+                "div",
+
+                "small text-info mt-2",
+
+                `Matched by: ${event.match_reasons.join(", ")}`
+
+            )
+
+        );
+
+        card.appendChild(
+
+            createElement(
+
+                "div",
+
+                "event-message",
+
+                event.message
+
+            )
+
+        );
+
+        const details = createElement(
+
+            "a",
+
+            "btn btn-sm btn-outline-primary mt-3",
+
+            "View Event Details"
+
+        );
+
+        details.href = eventDetailsBaseUrl.replace(
+
+            /\/0$/,
+
+            `/${event.id}`
+
+        );
+
+        details.target = "_blank";
+
+        details.rel = "noopener noreferrer";
+
+        card.appendChild(details);
+
+        container.appendChild(card);
+
+    });
+
+}
+
+
+function renderRelatedAlerts(alerts) {
+
+    const tbody = document.getElementById(
+        "relatedAlertsBody"
+    );
+
+    tbody.replaceChildren();
+
+    if (!alerts.length) {
+
+        const row = tbody.insertRow();
+
+        const cell = row.insertCell();
+
+        cell.colSpan = 7;
+
+        cell.textContent = "No related alerts found.";
+
+        return;
+
+    }
+
+    alerts.forEach(alert => {
+
+        const row = tbody.insertRow();
+
+        const values = [
+
+            `#${alert.id}`,
+
+            alert.title,
+
+            alert.severity,
+
+            alert.technique_id || "Unmapped",
+
+            `${alert.risk_score}/100`,
+
+            alert.status
+
+        ];
+
+        values.forEach(value => {
+
+            row.insertCell().textContent = value;
+
+        });
+
+        const action = row.insertCell();
+
+        const link = createElement(
+
+            "a",
+
+            "btn btn-sm btn-outline-primary",
+
+            "Investigate"
+
+        );
+
+        link.href = investigationBaseUrl.replace(
+
+            /\/0$/,
+
+            `/${alert.id}`
+
+        );
+
+        action.appendChild(link);
+
+    });
+
+}
+
+
+async function loadInvestigation() {
+
+    const errorBox = document.getElementById(
+        "investigationError"
+    );
+
+    errorBox.classList.add("d-none");
+
+    const minutes = document.getElementById(
+        "investigationWindow"
+    ).value;
+
+    try {
+
+        const response = await fetch(
+
+            `${investigationDataUrl}?minutes=${minutes}`
+
+        );
+
+        if (!response.ok) {
+
+            throw new Error(
+                "Unable to load investigation."
+            );
+
+        }
+
+        const data = await response.json();
+
+        updateStatistics(data.statistics);
+
+        renderTimeline(data.timeline);
+
+        renderRelatedAlerts(data.related_alerts);
+
+        document.getElementById(
+            "investigationRange"
+        ).textContent =
+
+            `From ${data.window.start} to ${data.window.end}. ` +
+
+            `Time basis: ${data.window.basis.replaceAll("_", " ")}.`;
+
+        document.getElementById(
+            "timelineSummary"
+        ).textContent =
+
+            `Showing ${data.statistics.displayed_events} of ` +
+
+            `${data.statistics.total_matching_events} matching events. ` +
+
+            `Event statistics describe the displayed events.` +
+
+            (data.events_truncated
+
+                ? " Results are limited to 200 events."
+
+                : "");
+
+    } catch (error) {
+
+        errorBox.textContent = error.message;
+
+        errorBox.classList.remove("d-none");
+
+    }
+
+}
+
+
+document.addEventListener(
+
+    "DOMContentLoaded",
+
+    loadInvestigation
+
+);
+
+</script>
+
+{% endblock %}

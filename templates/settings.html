@@ -1,0 +1,879 @@
+{% extends "base.html" %}
+
+{% block title %}System Settings | CyberLens SIEM{% endblock %}
+
+{% block page_title %}System Settings{% endblock %}
+
+{% block page_subtitle %}
+Detection policies, threat intelligence and security configuration
+{% endblock %}
+
+
+{% block content %}
+
+<style>
+
+    .rule-card {
+        background: #111827;
+        border: 1px solid #263449;
+        border-radius: 10px;
+        padding: 20px;
+        height: 100%;
+    }
+
+    .rule-title {
+        color: #e2e8f0;
+        font-weight: 600;
+        font-size: 15px;
+    }
+
+    .rule-description {
+        color: #94a3b8;
+        font-size: 13px;
+        margin-top: 8px;
+    }
+
+    .rule-technique {
+        color: #a5b4fc;
+        font-size: 11px;
+        background: rgba(99,102,241,.15);
+        padding: 4px 8px;
+        border-radius: 5px;
+        display: inline-block;
+        margin-top: 10px;
+    }
+
+    .settings-label {
+        color: #cbd5e1;
+        font-size: 13px;
+        margin-bottom: 7px;
+    }
+
+    .settings-input {
+        background: #0f172a !important;
+        color: #e2e8f0 !important;
+        border: 1px solid #334155 !important;
+    }
+
+    .settings-input:focus {
+        border-color: #3b82f6 !important;
+        box-shadow: 0 0 0 2px rgba(59,130,246,.15);
+    }
+
+    .configuration-card {
+        background: #111827;
+        border: 1px solid #263449;
+        border-radius: 10px;
+        padding: 20px;
+        height: 100%;
+    }
+
+    .configuration-title {
+        font-size: 15px;
+        font-weight: 600;
+        color: #e2e8f0;
+        margin-bottom: 18px;
+    }
+
+    .system-row {
+        display: flex;
+        justify-content: space-between;
+        padding: 13px 0;
+        border-bottom: 1px solid #263449;
+        color: #cbd5e1;
+    }
+
+    .settings-note {
+        color: #94a3b8;
+        font-size: 12px;
+    }
+
+    .settings-actions {
+        background: #111827;
+        border: 1px solid #263449;
+        padding: 20px;
+        border-radius: 10px;
+    }
+
+</style>
+
+
+<!-- Notifications -->
+
+{% if request.args.get("success") %}
+
+<div class="alert alert-success">
+
+    <i class="bi bi-check-circle me-2"></i>
+
+    {{ request.args.get("success") }}
+
+</div>
+
+{% endif %}
+
+
+{% if request.args.get("error") %}
+
+<div class="alert alert-danger">
+
+    <i class="bi bi-exclamation-triangle me-2"></i>
+
+    {{ request.args.get("error") }}
+
+</div>
+
+{% endif %}
+
+
+<!-- System statistics -->
+
+<div class="stats-grid">
+
+    {% for label, value, icon, color, description in [
+
+        (
+            'Active Detection Rules',
+            system.active_rules ~ '/' ~ system.total_rules,
+            'bi-shield-check',
+            'green',
+            'Enabled security detection policies'
+        ),
+
+        (
+            'IP Watchlist',
+            settings.blacklist|length,
+            'bi-globe',
+            'blue',
+            'Configured IP indicators'
+        ),
+
+        (
+            'Suspicious Keywords',
+            settings.keywords|length,
+            'bi-search',
+            'orange',
+            'Configured keyword indicators'
+        ),
+
+        (
+            'Database Size',
+            system.database_size ~ ' KB',
+            'bi-database',
+            'blue',
+            'Local security database'
+        )
+
+    ] %}
+
+    <div class="stat-card">
+
+        <div class="stat-top">
+
+            <div class="stat-icon {{ color }}">
+
+                <i class="bi {{ icon }}"></i>
+
+            </div>
+
+        </div>
+
+        <div class="stat-label">{{ label }}</div>
+
+        <div class="stat-value">{{ value }}</div>
+
+        <div class="stat-bottom">{{ description }}</div>
+
+    </div>
+
+    {% endfor %}
+
+</div>
+
+
+<form method="POST"
+      action="{{ url_for('settings.update_settings') }}">
+
+
+    <!-- Detection rule management -->
+
+    <div class="panel mt-4">
+
+        <div class="panel-header">
+
+            <div>
+
+                <h5>
+
+                    <i class="bi bi-shield-check me-2"></i>
+
+                    Detection Rule Management
+
+                </h5>
+
+                <p class="text-secondary mb-0">
+
+                    Enable or disable individual detection policies.
+
+                </p>
+
+            </div>
+
+        </div>
+
+        <div class="p-3">
+
+            <div class="row g-3">
+
+                {% for key, title, description, technique in [
+
+                    (
+                        'enable_brute_force',
+                        'Brute Force Detection',
+                        'Detect repeated failed authentication attempts.',
+                        'T1110'
+                    ),
+
+                    (
+                        'enable_password_spraying',
+                        'Password Spraying',
+                        'Detect authentication failures targeting multiple accounts.',
+                        'T1110.003'
+                    ),
+
+                    (
+                        'enable_suspicious_login',
+                        'Suspicious Successful Login',
+                        'Detect successful authentication following repeated failures.',
+                        'T1078'
+                    ),
+
+                    (
+                        'enable_blacklist',
+                        'IP Watchlist Detection',
+                        'Identify security events associated with configured IP indicators.',
+                        'Indicator-based'
+                    ),
+
+                    (
+                        'enable_suspicious_keywords',
+                        'Suspicious Keyword Detection',
+                        'Identify configured security-related keywords in logs.',
+                        'Keyword-based'
+                    ),
+
+                    (
+                        'enable_account_creation',
+                        'Account Creation Monitoring',
+                        'Flag newly created user accounts for investigation.',
+                        'T1136'
+                    ),
+
+                    (
+                        'enable_credential_dumping',
+                        'Credential Dumping Indicators',
+                        'Identify credential dumping-related indicators in log messages.',
+                        'T1003'
+                    ),
+
+                    (
+                        'enable_powershell_detection',
+                        'Suspicious PowerShell Indicators',
+                        'Identify suspicious PowerShell-related log content.',
+                        'T1059.001'
+                    )
+
+                ] %}
+
+                <div class="col-lg-6">
+
+                    <div class="rule-card">
+
+                        <div class="d-flex justify-content-between align-items-center">
+
+                            <label class="rule-title"
+                                   for="{{ key }}">
+
+                                {{ title }}
+
+                            </label>
+
+                            <div class="form-check form-switch">
+
+                                <input
+
+                                    class="form-check-input"
+
+                                    type="checkbox"
+
+                                    role="switch"
+
+                                    name="{{ key }}"
+
+                                    id="{{ key }}"
+
+                                    {% if settings[key] %}
+
+                                    checked
+
+                                    {% endif %}
+
+                                >
+
+                            </div>
+
+                        </div>
+
+                        <div class="rule-description">
+
+                            {{ description }}
+
+                        </div>
+
+                        <span class="rule-technique">
+
+                            {{ technique }}
+
+                        </span>
+
+                    </div>
+
+                </div>
+
+                {% endfor %}
+
+            </div>
+
+        </div>
+
+    </div>
+
+
+    <!-- Authentication correlation settings -->
+
+    <div class="panel mt-4">
+
+        <div class="panel-header">
+
+            <h5>
+
+                <i class="bi bi-diagram-3 me-2"></i>
+
+                Authentication Correlation Policies
+
+            </h5>
+
+        </div>
+
+        <div class="p-3">
+
+            <div class="row g-3">
+
+                {% for title, prefix, threshold_label in [
+
+                    (
+                        'Brute Force',
+                        'brute_force',
+                        'Failed Login Threshold'
+                    ),
+
+                    (
+                        'Password Spraying',
+                        'password_spray',
+                        'Distinct Account Threshold'
+                    ),
+
+                    (
+                        'Suspicious Successful Login',
+                        'suspicious_login',
+                        'Failed Login Threshold'
+                    )
+
+                ] %}
+
+                <div class="col-lg-4">
+
+                    <div class="configuration-card">
+
+                        <div class="configuration-title">
+
+                            {{ title }}
+
+                        </div>
+
+                        <div class="mb-3">
+
+                            <label class="settings-label">
+
+                                {{ threshold_label }}
+
+                            </label>
+
+                            <input
+
+                                type="number"
+
+                                name="{{ prefix }}_threshold"
+
+                                value="{{ settings[prefix ~ '_threshold'] }}"
+
+                                class="form-control settings-input"
+
+                                min="2"
+
+                                max="1000"
+
+                                required
+
+                            >
+
+                        </div>
+
+
+                        <div class="mb-3">
+
+                            <label class="settings-label">
+
+                                Detection Window (Minutes)
+
+                            </label>
+
+                            <input
+
+                                type="number"
+
+                                name="{{ prefix }}_window"
+
+                                value="{{ settings[prefix ~ '_window'] }}"
+
+                                class="form-control settings-input"
+
+                                min="1"
+
+                                max="1440"
+
+                                required
+
+                            >
+
+                        </div>
+
+
+                        <div>
+
+                            <label class="settings-label">
+
+                                Risk Score (1–100)
+
+                            </label>
+
+                            <input
+
+                                type="number"
+
+                                name="{{ prefix }}_score"
+
+                                value="{{ settings[prefix ~ '_score'] }}"
+
+                                class="form-control settings-input"
+
+                                min="1"
+
+                                max="100"
+
+                                required
+
+                            >
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+                {% endfor %}
+
+            </div>
+
+        </div>
+
+    </div>
+
+
+    <!-- Additional risk scores -->
+
+    <div class="panel mt-4">
+
+        <div class="panel-header">
+
+            <h5>
+
+                <i class="bi bi-speedometer2 me-2"></i>
+
+                Detection Risk Scores
+
+            </h5>
+
+        </div>
+
+        <div class="p-3">
+
+            <div class="row g-3">
+
+                {% for key, label in [
+
+                    ('blacklist_score', 'IP Watchlist'),
+
+                    ('keyword_score', 'Suspicious Keywords'),
+
+                    ('account_creation_score', 'Account Creation'),
+
+                    ('credential_dumping_score', 'Credential Dumping'),
+
+                    ('powershell_score', 'Suspicious PowerShell')
+
+                ] %}
+
+                <div class="col-md-6 col-lg-4">
+
+                    <label class="settings-label">
+
+                        {{ label }}
+
+                    </label>
+
+                    <input
+
+                        type="number"
+
+                        name="{{ key }}"
+
+                        value="{{ settings[key] }}"
+
+                        class="form-control settings-input"
+
+                        min="1"
+
+                        max="100"
+
+                        required
+
+                    >
+
+                </div>
+
+                {% endfor %}
+
+            </div>
+
+            <p class="settings-note mt-3 mb-0">
+
+                Risk scores represent configurable detection priorities,
+                not probabilities of compromise.
+
+            </p>
+
+        </div>
+
+    </div>
+
+
+    <!-- Severity configuration -->
+
+    <div class="panel mt-4">
+
+        <div class="panel-header">
+
+            <h5>
+
+                <i class="bi bi-exclamation-triangle me-2"></i>
+
+                Severity Classification Thresholds
+
+            </h5>
+
+        </div>
+
+        <div class="p-3">
+
+            <div class="row g-3">
+
+                {% for key, label, minimum, maximum in [
+
+                    ('medium_threshold', 'Medium Severity', 1, 98),
+
+                    ('high_threshold', 'High Severity', 2, 99),
+
+                    ('critical_threshold', 'Critical Severity', 3, 100)
+
+                ] %}
+
+                <div class="col-md-4">
+
+                    <label class="settings-label">
+
+                        {{ label }}
+
+                    </label>
+
+                    <input
+
+                        type="number"
+
+                        name="{{ key }}"
+
+                        value="{{ settings[key] }}"
+
+                        class="form-control settings-input"
+
+                        min="{{ minimum }}"
+
+                        max="{{ maximum }}"
+
+                        required
+
+                    >
+
+                </div>
+
+                {% endfor %}
+
+            </div>
+
+            <p class="settings-note mt-3 mb-0">
+
+                Medium must be lower than High,
+                and High must be lower than Critical.
+
+            </p>
+
+        </div>
+
+    </div>
+
+
+    <!-- Threat intelligence configuration -->
+
+    <div class="panel mt-4">
+
+        <div class="panel-header">
+
+            <h5>
+
+                <i class="bi bi-globe me-2"></i>
+
+                Threat Intelligence Configuration
+
+            </h5>
+
+        </div>
+
+        <div class="p-3">
+
+            <div class="row g-3">
+
+                <div class="col-lg-6">
+
+                    <label class="settings-label">
+
+                        IP Watchlist
+
+                    </label>
+
+                    <textarea
+
+                        name="blacklist"
+
+                        rows="12"
+
+                        class="form-control settings-input"
+
+                        spellcheck="false"
+
+                        placeholder="Enter one IP address per line"
+
+                    >{{ settings.blacklist|join('\n') }}</textarea>
+
+                    <p class="settings-note mt-2">
+
+                        One IPv4 or IPv6 address per line.
+                        Maximum 1000 entries.
+
+                    </p>
+
+                </div>
+
+
+                <div class="col-lg-6">
+
+                    <label class="settings-label">
+
+                        Suspicious Keywords
+
+                    </label>
+
+                    <textarea
+
+                        name="keywords"
+
+                        rows="12"
+
+                        class="form-control settings-input"
+
+                        spellcheck="false"
+
+                        placeholder="Enter one keyword per line"
+
+                    >{{ settings.keywords|join('\n') }}</textarea>
+
+                    <p class="settings-note mt-2">
+
+                        One keyword per line.
+                        Maximum 200 entries.
+
+                    </p>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+
+    <!-- Save configuration -->
+
+    <div class="settings-actions mt-4">
+
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+
+            <div>
+
+                <strong>Apply Security Configuration</strong>
+
+                <p class="settings-note mb-0 mt-1">
+
+                    Changes apply to future log analysis operations.
+
+                </p>
+
+            </div>
+
+            <button type="submit"
+                    class="btn btn-primary">
+
+                <i class="bi bi-save me-2"></i>
+
+                Save All Settings
+
+            </button>
+
+        </div>
+
+    </div>
+
+</form>
+
+
+<!-- System information -->
+
+<div class="panel mt-4">
+
+    <div class="panel-header">
+
+        <h5>
+
+            <i class="bi bi-info-circle me-2"></i>
+
+            System Information
+
+        </h5>
+
+    </div>
+
+    <div class="p-3">
+
+        {% for label, value in [
+
+            ('Application', system.name),
+
+            ('Version', system.version),
+
+            ('Database Engine', system.database),
+
+            ('Database Size', system.database_size ~ ' KB'),
+
+            ('Stored Security Events', system.events),
+
+            ('Stored Security Alerts', system.alerts),
+
+            ('Analysis Operations', system.analysis_runs),
+
+            ('Active Detection Rules', system.active_rules ~ '/' ~ system.total_rules)
+
+        ] %}
+
+        <div class="system-row">
+
+            <span>{{ label }}</span>
+
+            <strong>{{ value }}</strong>
+
+        </div>
+
+        {% endfor %}
+
+    </div>
+
+</div>
+
+
+<!-- Restore defaults -->
+
+<div class="panel mt-4 mb-4">
+
+    <div class="panel-header">
+
+        <h5 class="text-danger">
+
+            <i class="bi bi-arrow-counterclockwise me-2"></i>
+
+            Restore Default Configuration
+
+        </h5>
+
+    </div>
+
+    <div class="p-3">
+
+        <p class="text-secondary">
+
+            Restore all detection rules, thresholds,
+            risk scores and watchlists to their original values.
+            Stored events and alerts will not be deleted.
+
+        </p>
+
+        <form method="POST"
+
+              action="{{ url_for('settings.restore_defaults') }}"
+
+              onsubmit="return confirm('Restore all default detection settings?');">
+
+            <button type="submit"
+                    class="btn btn-outline-danger">
+
+                <i class="bi bi-arrow-counterclockwise me-2"></i>
+
+                Restore Defaults
+
+            </button>
+
+        </form>
+
+    </div>
+
+</div>
+
+{% endblock %}
