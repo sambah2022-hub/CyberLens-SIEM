@@ -26,7 +26,7 @@ software engineering.
 
 ## Dashboard
 
-![CyberLens Security Dashboard](docs/screenshots/dashboard.png)
+![CyberLens Security Dashboard](docs/screenshots/Dashboard.png)
 
 ## Key Features
 
@@ -80,19 +80,19 @@ software engineering.
 
 ## Log Explorer
 
-![CyberLens Log Explorer](docs/screenshots/log-explorer.png)
+![CyberLens Log Explorer](docs/screenshots/Log-explorer.png)
 
 ## Security Alerts
 
-![CyberLens Security Alerts](docs/screenshots/security-alerts.png)
+![CyberLens Security Alerts](docs/screenshots/Security-alerts.png)
 
 ## Live Security Monitoring
 
-![CyberLens Live Monitoring](docs/screenshots/live-monitoring.png)
+![CyberLens Live Monitoring](docs/screenshots/Live-monitoring.png)
 
 ## Security Reports
 
-![CyberLens Security Reports](docs/screenshots/reports.png)
+![CyberLens Security Reports](docs/screenshots/Reports.png)
 
 ## System Architecture
 
