@@ -1,4 +1,5 @@
 import os
+import secrets
 from pathlib import Path
 
 
@@ -11,13 +12,11 @@ BASE_DIR = Path(__file__).resolve().parent
 # Application
 APP_NAME = "CyberLens SIEM"
 APP_VERSION = "1.0.0"
-DEBUG = True
+DEBUG = os.environ.get("CYBERLENS_DEBUG", "false").lower() == "true"
 
 # Security
-SECRET_KEY = os.environ.get(
-    "CYBERLENS_SECRET_KEY",
-    "cyberlens-siem-development-secret-change-in-production"
-)
+
+SECRET_KEY = os.environ.get("CYBERLENS_SECRET_KEY") or secrets.token_hex(32)
 
 # Database
 DATABASE_DIR = BASE_DIR / "instance"
